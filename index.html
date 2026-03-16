@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Infinity Series: Melody + Rhythmic Infinity</title>
+
+  <!-- Load p5 core first, then p5.sound (local files recommended in locked-down editors) -->
+  <script src="lib/p5.min.js"></script>
+  <script src="lib/p5.sound.min.js"></script>
+
+  <style>
+    :root { --bg:#0b0f14; --panel:#121821; --ink:#e8edf2; --muted:#8fa3b8; --grid:#202938; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+           color:var(--ink); background: radial-gradient(1200px 700px at 15% -10%, #132033, #0b0f14 60%); }
+    header { padding: 20px 24px; border-bottom: 1px solid var(--grid);
+             background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0)); }
+    h1 { margin:0; font-size: 20px; letter-spacing: .3px; }
+    .sub { margin-top: 6px; font-size: 12px; color: var(--muted); line-height: 1.35; }
+
+    main { display:grid; grid-template-columns: 380px 1fr; gap: 16px; padding: 16px; }
+    .panel { background: var(--panel); border:1px solid var(--grid); border-radius: 14px; overflow: hidden; }
+    .panel .section { padding: 14px 14px 6px 14px; border-bottom:1px solid var(--grid); }
+    .section:last-child { border-bottom:none; padding-bottom: 14px; }
+
+    label { font-size: 12px; color: var(--muted); display:block; margin: 8px 0 6px; }
+    input[type="text"], select {
+      width:100%;
+      padding:10px 12px;
+      background:#0f1622;
+      color:var(--ink);
+      border:1px solid #243046;
+      border-radius: 10px;
+    }
+    input[type="number"]{
+      width:100%;
+      padding:10px 12px;
+      background:#0f1622;
+      color:var(--ink);
+      border:1px solid #243046;
+      border-radius: 10px;
+    }
+    input[type="range"]{
+      width: 100%;
+      accent-color: #5aa9ff;
+    }
+
+    .row { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .controls { display:flex; gap:8px; flex-wrap: wrap; margin-top: 10px; }
+
+    button { appearance:none; border:none; padding:10px 14px; border-radius: 12px; background:#1a2233; color:var(--ink); cursor:pointer; border:1px solid #263149; }
+    button.primary { background: linear-gradient(180deg, #1b2a49, #15223b); border-color:#2b3b63; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+
+    .pill { padding:6px 10px; border-radius: 999px; background:#0f1622; border:1px solid #243046; color:var(--muted); font-size:12px; }
+    .list { display:flex; flex-wrap: wrap; gap:6px; margin-top:8px; }
+    .note-tag { padding:6px 10px; border-radius:10px; background:#0f1622; border:1px solid #243046; }
+    canvas { border-radius: 14px; border:1px solid var(--grid); background:#0d1117; }
+    .foot { font-size:12px; color:var(--muted); padding: 10px 14px; }
+    .mini { font-size: 11px; color: var(--muted); }
+    .inline { display:flex; gap:10px; align-items:center; }
+    .readout { min-width: 38px; text-align:right; font-variant-numeric: tabular-nums; }
+
+    @media (max-width: 920px){ main{ grid-template-columns: 1fr; } }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>Infinity Series Generator · melody + rhythmic infinity</h1>
+    <div class="sub">
+      Pitch: Nørgård (two seeds) or Arnold seed cell (2–9 notes). Rhythm: Nørgård rhythmic infinity (Fibonacci durations).
+    </div>
+  </header>
+
+  <main>
+    <!-- Left: UI -->
+    <div class="panel" id="ui">
+      <div class="section">
+        <div class="row">
+          <div>
+            <label for="seedA">Seed A (note or comma/space-separated cell)</label>
+            <input id="seedA" type="text" value="C4" />
+            <div class="mini">Examples: <code>C4</code> or <code>F4, G4, F#4, A4, E4, B4, D4, C5, C#5</code></div>
+          </div>
+          <div>
+            <label for="seedB">Seed B (ignored in Arnold mode)</label>
+            <input id="seedB" type="text" value="G4" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="length">Length (1–1000)</label>
+            <input id="length" type="number" min="1" max="1000" value="128" />
+            <div class="mini">Arnold mode snaps down to whole cells ≤ this length (and ≤ 1000).</div>
+          </div>
+          <div>
+            <label for="mode">Mapping Mode</label>
+            <select id="mode">
+              <option value="chromatic">Chromatic offsets (A→B interval)</option>
+              <option value="diatonic">Diatonic in C major</option>
+              <option value="mirror">Mirror around Seed A</option>
+              <option value="arnold">Arnold: cell shift (interval-pointer)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="tempo">Tempo (BPM)</label>
+            <input id="tempo" type="number" min="30" max="240" value="96" />
+          </div>
+          <div>
+            <label for="durScale">Rhythm base unit (denominator in beats)</label>
+            <input id="durScale" type="number" min="1" max="24" value="8" />
+            <div class="mini">base unit = <code>1/durScale</code> beats (e.g. 8 ⇒ 1/8 beat)</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="cells">Cells (Arnold mode)</label>
+            <input id="cells" type="number" min="1" max="256" value="12" />
+            <div class="mini">Seed cell length should be 2–9 pitches.</div>
+          </div>
+          <div>
+            <label for="exportMode">MIDI export</label>
+            <select id="exportMode">
+              <option value="pitch">Pitch only (even notes)</option>
+              <option value="pitchRhythm" selected>Pitch + infinity rhythm</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- NEW: Viewport controls -->
+        <div class="row">
+          <div>
+            <label for="scroll">Timeline position</label>
+            <div class="inline">
+              <input id="scroll" type="range" min="0" max="1000" value="0" step="1" />
+              <div class="mini readout" id="scrollReadout">0%</div>
+            </div>
+            <div class="mini">Drag to scroll the visible window (auto-follow can take over during playback).</div>
+          </div>
+          <div>
+            <label for="windowBeats">Window size (beats)</label>
+            <input id="windowBeats" type="number" min="2" max="256" value="32" />
+            <label class="mini inline" style="margin-top:10px;">
+              <input id="follow" type="checkbox" checked />
+              Auto-follow during playback
+            </label>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="generate" class="primary">Generate</button>
+          <button id="play">Play</button>
+          <button id="stop">Stop</button>
+          <button id="exportMidi">Export MIDI</button>
+          <span class="pill mini">Nørgård: s(0)=0, s(2n)=-s(n), s(2n+1)=s(n)+1</span>
+        </div>
+
+        <div class="foot mini">
+          Visual window shows only the selected beat-range; widths reflect rhythmic infinity durations.
+        </div>
+      </div>
+
+      <div class="section">
+        <label>Output notes</label>
+        <div id="noteList" class="list"></div>
+      </div>
+    </div>
+
+    <!-- Right: Visual -->
+    <div class="panel">
+      <div class="section">
+        <div id="sketch-holder"></div>
+      </div>
+      <div class="foot mini">
+        Tip: in Arnold mode, try a 9-note cell; increase Length up to 1000 for larger outputs.
+      </div>
+    </div>
+  </main>
+
+  <script src="sketch.js"></script>
+</body>
+</html>
